@@ -257,50 +257,85 @@ locationBtn.addEventListener("click", () => {
     locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of your current location.";
     renderJobs();
 
-    // Resolve GPS to the smallest mapped locality first. Keep exact coordinates
-    // private in userLocation for radius filtering; never show numeric coordinates.
+    // Query both free reverse geocoders. Keep exact GPS coordinates for radius
+    // filtering, but choose the most specific locality returned by either service.
     (async () => {
       const lat = position.coords.latitude;
       const lon = position.coords.longitude;
-      try {
-        const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
-          encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) +
-          "&zoom=18&addressdetails=1";
-        const response = await fetch(url);
-        if (!response.ok) throw new Error("OpenStreetMap lookup failed");
-        const data = await response.json();
-        const a = data.address || {};
-        // Small settlements/locality labels must win over the broad Anekal town.
-        const place = a.neighbourhood || a.residential || a.suburb ||
-          a.hamlet || a.village || a.quarter || a.isolated_dwelling ||
-          a.city_district || a.town || a.city || a.county || "";
-        const district = a.state_district || "";
-        const state = a.state || "";
-        const readable = [place, district, state].filter(Boolean).join(", ") ||
-          data.name || "";
-        if (!readable) throw new Error("No locality name in response");
-        locationInput.value = readable;
-        locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of " + readable + ".";
-      } catch (osmError) {
-        try {
+
+      const clean = value => typeof value === "string" ? value.trim() : "";
+      const unique = values => [...new Set(values.map(clean).filter(Boolean))];
+
+      const lookups = await Promise.allSettled([
+        (async () => {
+          const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+            encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) +
+            "&zoom=18&addressdetails=1&namedetails=1";
+          const response = await fetch(url);
+          if (!response.ok) throw new Error("OpenStreetMap lookup failed");
+          return {source:"osm", data:await response.json()};
+        })(),
+        (async () => {
           const url = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
           url.searchParams.set("latitude", lat);
           url.searchParams.set("longitude", lon);
           url.searchParams.set("localityLanguage", "en");
           const response = await fetch(url.toString());
-          if (!response.ok) throw new Error("Backup geocoder failed");
-          const data = await response.json();
-          const place = data.subLocality || data.locality || data.city || "";
-          const district = data.city && data.city !== place ? data.city : "";
-          const state = data.principalSubdivision || "";
-          const readable = [place, district, state].filter(Boolean).join(", ");
-          if (!readable) throw new Error("No readable locality returned");
-          locationInput.value = readable;
-          locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of " + readable + ".";
-        } catch (backupError) {
-          locationInput.value = "Place name unavailable";
-          locationStatus.textContent = "GPS detected and nearby search is active, but place-name lookup failed. Try again in a moment.";
+          if (!response.ok) throw new Error("BigDataCloud lookup failed");
+          return {source:"bigdata", data:await response.json()};
+        })()
+      ]);
+
+      const results = lookups
+        .filter(item => item.status === "fulfilled")
+        .map(item => item.value);
+
+      const candidates = [];
+      results.forEach(result => {
+        const d = result.data || {};
+        if (result.source === "osm") {
+          const a = d.address || {};
+          // Prioritize small mapped neighbourhoods and settlements over town/city.
+          const locality = [
+            a.neighbourhood, a.residential, a.suburb, a.hamlet, a.village,
+            a.quarter, a.isolated_dwelling, a.city_district, a.town,
+            a.city, a.county
+          ].map(clean).find(Boolean);
+          const district = clean(a.state_district);
+          const state = clean(a.state);
+          if (locality) candidates.push({place:locality, district, state, score:100});
+          // A named feature can be useful as a landmark when locality is missing.
+          const feature = clean(d.name) || clean(d.namedetails && (d.namedetails.name || d.namedetails["name:en"]));
+          if (feature && feature !== locality) {
+            candidates.push({place:feature, district, state, score:55, landmark:true});
+          }
+        } else {
+          const locality = [
+            d.localityName, d.locality, d.subLocality, d.city
+          ].map(clean).find(Boolean);
+          const district = clean(d.city) && clean(d.city) !== locality
+            ? clean(d.city) : clean(d.localityInfo && d.localityInfo.administrative &&
+              d.localityInfo.administrative.find(x => x.adminLevel === 6)?.name);
+          const state = clean(d.principalSubdivision);
+          if (locality) candidates.push({place:locality, district, state, score:
+            d.localityName || d.subLocality ? 95 : 75});
         }
+      });
+
+      // Prefer a locality over a POI/landmark. If both services return different
+      // locality levels, prefer the more specific result, not the broad city.
+      const localityCandidates = candidates.filter(c => !c.landmark);
+      localityCandidates.sort((a,b) => b.score-a.score);
+      let chosen = localityCandidates[0] || candidates.find(c => c.landmark);
+
+      if (chosen) {
+        const parts = unique([chosen.place, chosen.district, chosen.state]);
+        const readable = parts.join(", ");
+        locationInput.value = readable;
+        locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of " + readable + ".";
+      } else {
+        locationInput.value = "Place name unavailable";
+        locationStatus.textContent = "GPS detected and nearby search is active, but neither map service returned a locality. You can still search nearby jobs.";
       }
     })();
   }, error => {

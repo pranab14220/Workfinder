@@ -268,7 +268,8 @@ locationBtn.addEventListener("click", () => {
         const response = await fetch(url.toString());
         if (!response.ok) throw new Error("Primary geocoder failed");
         const data = await response.json();
-        const place = data.locality || data.subLocality || data.city || "";
+        // Prefer the most specific locality over the broader town/city.
+        const place = data.subLocality || data.locality || data.city || "";
         const district = data.city && data.city !== place ? data.city : "";
         const state = data.principalSubdivision || "";
         const readable = [place, district, state].filter(Boolean).join(", ");

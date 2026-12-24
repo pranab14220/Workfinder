@@ -216,6 +216,11 @@ footer{text-align:center;color:var(--muted);padding:25px;font-size:12px}
           <label for="landmark">Landmark</label>
           <input id="landmark" maxlength="150">
         </div>
+        <div class="field" style="grid-column:1/-1">
+          <label>Exact Job Location (for nearby search)</label>
+          <button type="button" id="captureJobLocation" class="btn secondary" style="width:100%;justify-content:center"><i class="fa-solid fa-location-crosshairs"></i> Use this device's location for job address</button>
+          <small id="jobLocationStatus" class="muted">Optional: capture the workplace location so candidates can see the distance.</small>
+        </div>
         <div class="field">
           <label for="workType">Work Type</label>
           <select id="workType">
@@ -329,6 +334,31 @@ const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
 const $ = id => document.getElementById(id);
+let jobGeoCoordinates = null;
+$("captureJobLocation").addEventListener("click", () => {
+  const status = $("jobLocationStatus");
+  const button = $("captureJobLocation");
+  if (!navigator.geolocation) {
+    status.textContent = "Location is not supported by this browser.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Getting workplace coordinates...";
+  navigator.geolocation.getCurrentPosition(position => {
+    jobGeoCoordinates = {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude
+    };
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-location-dot"></i> Workplace location captured';
+    status.textContent = "Exact map location saved with this job post.";
+  }, error => {
+    button.disabled = false;
+    status.textContent = error.code === 1
+      ? "Location permission denied. Allow location access and try again."
+      : "Could not get location. Please try again.";
+  }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
+});
 
 let currentUser = null;
 let allJobs = [];
@@ -819,6 +849,10 @@ $("jobForm").addEventListener("submit", async event => {
     "City": value("city"),
     "Area": value("area"),
     "Landmark": value("landmark"),
+    ...(jobGeoCoordinates ? {
+      latitude: jobGeoCoordinates.latitude,
+      longitude: jobGeoCoordinates.longitude
+    } : {}),
     "Work Type": value("workType"),
     "Working Mode": value("workingMode"),
     "Working Shifts": value("workingShifts"),
@@ -849,6 +883,9 @@ $("jobForm").addEventListener("submit", async event => {
 
     await addDoc(collection(db, "jobs"), jobData);
     $("jobForm").reset();
+    jobGeoCoordinates = null;
+    $("captureJobLocation").innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use this device\'s location for job address';
+    $("jobLocationStatus").textContent = "Optional: capture the workplace location so candidates can see the distance.";
     showNotice("Job submitted successfully. It is pending admin approval.", "success");
     $("postJobSection").scrollIntoView({behavior:"smooth",block:"start"});
   }catch(error){

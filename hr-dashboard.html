@@ -395,7 +395,7 @@ $("area").addEventListener("input",()=>{
         button.type="button";button.className="placeSuggestion";
         const primary=p.name||p.city||p.district||"Location";
         const details=[p.district,p.city,p.state,p.country].filter(Boolean).filter((v,i,x)=>x.indexOf(v)===i&&v!==primary).join(", ");
-        button.innerHTML="<strong>"+escapeHtml(primary)+"</strong>"+(details?"<small>"+escapeHtml(details)+"</small>":"");
+        button.innerHTML="<strong>"+escapeHTML(primary)+"</strong>"+(details?"<small>"+escapeHTML(details)+"</small>":"");
         button.addEventListener("click",()=>{
           $("area").value=primary;
           if(p.city||p.district)$("city").value=p.city||p.district;

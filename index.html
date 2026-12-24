@@ -25,7 +25,6 @@ button,a{-webkit-tap-highlight-color:transparent}
 .searchPanel input{width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;outline:none}
 .searchPanel input:focus{border-color:#0284c7;box-shadow:0 0 0 3px #0284c71a}
 .locationRow{display:flex;gap:9px;align-items:center;margin-top:10px;flex-wrap:wrap}
-.locationMode{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#334155}
 .locationHint{font-size:11px;color:#64748b;margin:6px 2px 0;line-height:1.4}
 .locationBtn{flex:1;min-width:190px;padding:12px;border:0;border-radius:9px;background:#e0f2fe;color:#075985;font-weight:bold;text-align:center;cursor:pointer}
 .locationBtn:disabled{opacity:.65;cursor:wait}
@@ -86,12 +85,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 
 <section class="searchPanel" id="searchPanel" aria-label="Job search">
   <input id="searchInput" type="search" placeholder="Job name, skill or keyword..." aria-label="Job name, skill or keyword">
-  <input id="locationInput" type="search" placeholder="City, area, state or pincode (e.g. Anekal)" aria-label="Search job location" style="margin-top:9px">
-  <select class="locationMode" id="locationMode" aria-label="Location search mode">
-    <option value="text" selected>Match this location in job listings</option>
-    <option value="radius">Use my current location + radius</option>
-    <option value="anywhere">Anywhere / All locations</option>
-  </select>
+  <input id="locationInput" type="search" placeholder="Any location · Enter city, area or PIN code" aria-label="Search job location (leave blank for any location)" style="margin-top:9px">
   <div class="locationRow">
     <button class="locationBtn" id="locationBtn"><i class="fa-solid fa-location-crosshairs"></i> Use My Current Location</button>
     <select class="radiusSelect" id="radiusSelect" aria-label="Search radius">
@@ -156,7 +150,7 @@ const countBox = document.getElementById("resultCount");
 const pageHeading = document.getElementById("pageHeading");
 const searchInput = document.getElementById("searchInput");
 const locationInput = document.getElementById("locationInput");
-const locationMode = document.getElementById("locationMode");
+let locationMode = "anywhere";
 const searchPanel = document.getElementById("searchPanel");
 const locationBtn = document.getElementById("locationBtn");
 const locationStatus = document.getElementById("locationStatus");
@@ -256,7 +250,7 @@ locationBtn.addEventListener("click", () => {
   navigator.geolocation.getCurrentPosition(position => {
     userLocation = {lat:position.coords.latitude, lng:position.coords.longitude};
     locationEnabled = true;
-    locationMode.value = "radius";
+    locationMode = "radius";
     locationInput.value = "";
     locationBtn.disabled = false;
     locationBtn.innerHTML = '<i class="fa-solid fa-location-dot"></i> Location detected';
@@ -277,15 +271,11 @@ radiusSelect.addEventListener("change", () => {
 });
 
 searchInput.addEventListener("input", renderJobs);
-locationInput.addEventListener("input", () => { if (locationInput.value.trim()) locationMode.value = "text"; renderJobs(); });
-locationMode.addEventListener("change", () => {
-  if (locationMode.value === "radius" && !userLocation) {
-    locationStatus.textContent = "Tap Use My Current Location and allow location access to search by radius.";
-  } else if (locationMode.value === "anywhere") {
-    locationStatus.textContent = "Location filter removed. Showing jobs from all available locations.";
-  } else {
-    locationStatus.textContent = "Showing jobs whose listed city, area, state, landmark or pincode matches your text.";
-  }
+locationInput.addEventListener("input", () => {
+  locationMode = locationInput.value.trim() ? "text" : "anywhere";
+  locationStatus.textContent = locationMode === "text"
+    ? "Searching job listings for this city, area or PIN code."
+    : "Any location selected. Showing jobs from all available locations.";
   renderJobs();
 });
 [filterType, filterState, filterCity].forEach(select => select.addEventListener("change", renderJobs));
@@ -293,7 +283,7 @@ locationMode.addEventListener("change", () => {
 document.getElementById("resetBtn").addEventListener("click", () => {
   searchInput.value = "";
   locationInput.value = "";
-  locationMode.value = "anywhere";
+  locationMode = "anywhere";
   userLocation = null;
   locationEnabled = false;
   locationBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use My Current Location';
@@ -357,7 +347,7 @@ function matchesFilters(item) {
 
   const search = normalize(searchInput.value);
 
-  const mode = locationMode.value;
+  const mode = locationMode;
   const locationText = normalize(locationInput.value);
   const listedLocation = normalize([
     field(job,"Area","area"), field(job,"City","city"), field(job,"State","state"),
@@ -448,7 +438,7 @@ function locationUrl(id) {
 
 function renderJobs() {
   const visible = allJobs.filter(matchesFilters);
-  if (locationMode.value === "radius" && userLocation) visible.sort((a,b) => a.distanceKm - b.distanceKm);
+  if (locationMode === "radius" && userLocation) visible.sort((a,b) => a.distanceKm - b.distanceKm);
   countBox.textContent = `${visible.length} job${visible.length === 1 ? "" : "s"} found`;
 
   if (!visible.length) {
@@ -456,9 +446,9 @@ function renderJobs() {
     message.style.display = "block";
     message.textContent = currentPage === "saved" && !savedIds.length
       ? "No saved jobs yet. Tap the bookmark icon on a job to save it."
-      : locationMode.value === "radius"
+      : locationMode === "radius"
         ? "No nearby jobs with saved map coordinates were found within " + radiusSelect.value + " km. Try a wider radius or choose Anywhere."
-        : locationMode.value === "text" && locationInput.value.trim()
+        : locationMode === "text" && locationInput.value.trim()
           ? "No jobs matched the location text. Try another city/area/pincode or choose Anywhere."
           : "No jobs found. Try another search or reset the filters.";
     return;

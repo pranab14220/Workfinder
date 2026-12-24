@@ -251,11 +251,31 @@ locationBtn.addEventListener("click", () => {
     userLocation = {lat:position.coords.latitude, lng:position.coords.longitude};
     locationEnabled = true;
     locationMode = "radius";
-    locationInput.value = "";
+    locationInput.value = "Detecting place name...";
     locationBtn.disabled = false;
     locationBtn.innerHTML = '<i class="fa-solid fa-location-dot"></i> Location detected';
     locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of your current location.";
     renderJobs();
+
+    // Convert GPS coordinates into a readable place name for the location field.
+    fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+      encodeURIComponent(position.coords.latitude) + "&lon=" +
+      encodeURIComponent(position.coords.longitude) + "&zoom=14&addressdetails=1")
+      .then(response => {
+        if (!response.ok) throw new Error("Address lookup failed");
+        return response.json();
+      })
+      .then(data => {
+        const a = data.address || {};
+        const place = a.suburb || a.neighbourhood || a.village || a.town ||
+          a.city_district || a.city || a.county || "";
+        const state = a.state || "";
+        const readable = [place, state].filter(Boolean).join(", ") || data.name || data.display_name || "";
+        locationInput.value = readable || position.coords.latitude.toFixed(5) + ", " + position.coords.longitude.toFixed(5);
+      })
+      .catch(() => {
+        locationInput.value = position.coords.latitude.toFixed(5) + ", " + position.coords.longitude.toFixed(5);
+      });
   }, error => {
     locationBtn.disabled = false;
     locationBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use My Current Location';

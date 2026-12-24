@@ -374,31 +374,60 @@ $("toggleJobForm").addEventListener("click", () => {
 async function fillAddressFromCoordinates(latitude, longitude){
   const status = $("jobLocationStatus");
   try{
-    const url = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
-    url.searchParams.set("latitude", latitude);
-    url.searchParams.set("longitude", longitude);
-    url.searchParams.set("localityLanguage", "en");
-    const response = await fetch(url.toString());
-    if(!response.ok) throw new Error("Address lookup failed");
-    const data = await response.json();
+    const bigDataUrl = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+    bigDataUrl.searchParams.set("latitude", latitude);
+    bigDataUrl.searchParams.set("longitude", longitude);
+    bigDataUrl.searchParams.set("localityLanguage", "en");
 
-    // Only use dedicated address fields. Never treat timezone or arbitrary
-    // administrative/informative metadata as a landmark or locality.
-    const state = data.principalSubdivision || "";
-    const city = data.city || "";
-    const area = data.locality || data.subLocality || "";
-    const postcode = String(data.postcode || "").replace(/\D/g,"").slice(0,6);
+    const osmUrl = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+      encodeURIComponent(latitude) + "&lon=" + encodeURIComponent(longitude) +
+      "&zoom=18&addressdetails=1";
+
+    // Use two independent reverse-geocoders. A PIN is auto-filled only when
+    // both providers return the same six-digit Indian PIN; disagreement stays blank.
+    const lookups = await Promise.allSettled([
+      fetch(bigDataUrl.toString()).then(response => {
+        if(!response.ok) throw new Error("BigDataCloud lookup failed");
+        return response.json();
+      }),
+      fetch(osmUrl).then(response => {
+        if(!response.ok) throw new Error("OpenStreetMap lookup failed");
+        return response.json();
+      })
+    ]);
+
+    const bigData = lookups[0].status === "fulfilled" ? lookups[0].value : null;
+    const osm = lookups[1].status === "fulfilled" ? lookups[1].value : null;
+    if(!bigData && !osm) throw new Error("Address lookup failed");
+
+    const state = (bigData && bigData.principalSubdivision) ||
+      (osm && osm.address && osm.address.state) || "";
+    const city = (bigData && bigData.city) ||
+      (osm && osm.address && (osm.address.state_district || osm.address.city || osm.address.town)) || "";
+    const area = (bigData && (bigData.locality || bigData.subLocality)) ||
+      (osm && osm.address && (osm.address.neighbourhood || osm.address.residential ||
+        osm.address.suburb || osm.address.village || osm.address.hamlet)) || "";
+
+    const pinFromBigData = String(bigData && bigData.postcode || "").replace(/\\D/g,"").slice(0,6);
+    const pinFromOsm = String(osm && osm.address && osm.address.postcode || "").replace(/\\D/g,"").slice(0,6);
+    const pinAgrees = /^[0-9]{6}$/.test(pinFromBigData) &&
+      /^[0-9]{6}$/.test(pinFromOsm) && pinFromBigData === pinFromOsm;
+    const verifiedPostcode = pinAgrees ? pinFromBigData : "";
 
     $("state").value = state;
     $("city").value = city;
     $("area").value = area;
-    // Landmark is intentionally left for manual entry: reverse-geocoding
-    // metadata can contain timezone labels such as "Asia/Kolkata".
+    // Landmark is intentionally left for manual entry.
     $("landmark").value = "";
-    $("pincode").value = postcode;
-    status.textContent = "GPS address filled. Please verify the area and PIN code; add a nearby landmark manually if needed.";
+    $("pincode").value = verifiedPostcode;
+
+    if(pinAgrees){
+      status.textContent = "GPS address filled. Both address sources agree on the PIN; please verify it before posting.";
+    }else{
+      status.textContent = "GPS address filled, but postal PIN could not be confirmed by both sources. PIN left blank—enter it from the official workplace address.";
+    }
   }catch(error){
-    status.textContent = "GPS coordinates saved, but address lookup failed. Please enter the address manually.";
+    status.textContent = "GPS coordinates saved, but address lookup failed. Please enter the address and PIN manually.";
   }
 }
 $("captureJobLocation").addEventListener("click", () => {

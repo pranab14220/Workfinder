@@ -41,6 +41,18 @@ button{cursor:pointer}
   border-radius:14px;padding:18px;
 }
 .panel{margin-bottom:18px}
+.job-form-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.job-form-heading h2{margin-bottom:6px}
+#jobForm{display:none;margin-top:20px;padding-top:18px;border-top:1px solid var(--border)}
+#jobForm.is-open{display:block}
+.section-heading{padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;gap:4px}
+.section-heading strong{font-size:14px}
+.section-heading span{font-size:12px;color:var(--muted)}
+.location-capture{padding:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px}
+.btn-location{width:100%;background:#1d4ed8;color:#fff;min-height:46px}
+.btn-location:hover{background:#1e40af}
+#jobLocationStatus{display:block;margin-top:8px}
+
 h1{font-size:25px;margin:0 0 8px}
 h2{font-size:19px;margin:0 0 16px}
 h3{font-size:17px;margin:0 0 8px}
@@ -115,6 +127,8 @@ footer{text-align:center;color:var(--muted);padding:25px;font-size:12px}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .form-grid,.details{grid-template-columns:1fr}
   .field.full{grid-column:auto}
+  .job-form-heading{align-items:stretch;flex-direction:column}
+  .job-form-heading .btn{width:100%}
   .topbar{padding:13px}
   .brand{font-size:17px}
   .user-email{max-width:125px}
@@ -174,11 +188,19 @@ footer{text-align:center;color:var(--muted);padding:25px;font-size:12px}
   </section>
 
   <section class="panel" id="postJobSection">
-    <h2><i class="fa-solid fa-plus-circle"></i> Post a New Job</h2>
-    <p class="muted">Your job will be sent to the admin for review. It will not become public until approved.</p>
+    <div class="job-form-heading">
+      <div>
+        <h2><i class="fa-solid fa-plus-circle"></i> Post a New Job</h2>
+        <p class="muted">Create a professional listing. Your job will go live after admin approval.</p>
+      </div>
+      <button type="button" id="toggleJobForm" class="btn btn-primary">
+        <i class="fa-solid fa-plus"></i> Create Job Posting
+      </button>
+    </div>
 
     <form id="jobForm">
       <div class="form-grid">
+        <div class="field full section-heading"><strong><i class="fa-solid fa-briefcase"></i> Job Details</strong><span>Basic information about the vacancy</span></div>
         <div class="field">
           <label for="jobTitle">Job Title *</label>
           <input id="jobTitle" maxlength="120" required placeholder="e.g. Office Assistant">
@@ -200,27 +222,32 @@ footer{text-align:center;color:var(--muted);padding:25px;font-size:12px}
             <option>Contract</option><option>Temporary</option>
           </select>
         </div>
+        <div class="field full section-heading"><strong><i class="fa-solid fa-location-dot"></i> Job Location</strong><span>Enter the workplace address or fetch it using GPS</span></div>
+        <div class="field full location-capture">
+          <button type="button" id="captureJobLocation" class="btn btn-location"><i class="fa-solid fa-location-crosshairs"></i> Detect Job Location</button>
+          <small id="jobLocationStatus" class="muted">Stand at the actual workplace and detect its location. The address fields will be filled automatically.</small>
+        </div>
         <div class="field">
           <label for="state">State</label>
-          <input id="state" maxlength="100" placeholder="e.g. West Bengal">
+          <input id="state" maxlength="100" placeholder="e.g. Karnataka">
         </div>
         <div class="field">
           <label for="city">City</label>
-          <input id="city" maxlength="100" placeholder="e.g. Kolkata">
+          <input id="city" maxlength="100" placeholder="e.g. Bengaluru">
         </div>
         <div class="field">
-          <label for="area">Area</label>
-          <input id="area" maxlength="150">
+          <label for="area">Area / Locality</label>
+          <input id="area" maxlength="150" placeholder="e.g. Jigani">
         </div>
         <div class="field">
           <label for="landmark">Landmark</label>
-          <input id="landmark" maxlength="150">
+          <input id="landmark" maxlength="150" placeholder="Nearby landmark">
         </div>
-        <div class="field" style="grid-column:1/-1">
-          <label>Exact Job Location (for nearby search)</label>
-          <button type="button" id="captureJobLocation" class="btn secondary" style="width:100%;justify-content:center"><i class="fa-solid fa-location-crosshairs"></i> Use this device's location for job address</button>
-          <small id="jobLocationStatus" class="muted">Optional: capture the workplace location so candidates can see the distance.</small>
+        <div class="field">
+          <label for="pincode">PIN Code</label>
+          <input id="pincode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit PIN code">
         </div>
+        <div class="field full section-heading"><strong><i class="fa-solid fa-clipboard-list"></i> Work & Requirements</strong><span>Shift, eligibility and contact details</span></div>
         <div class="field">
           <label for="workType">Work Type</label>
           <select id="workType">
@@ -271,6 +298,7 @@ footer{text-align:center;color:var(--muted);padding:25px;font-size:12px}
           <label for="expiryDate">Expiry Date (optional)</label>
           <input id="expiryDate" type="date">
         </div>
+        <div class="field full section-heading"><strong><i class="fa-solid fa-align-left"></i> Job Description</strong><span>Explain responsibilities and expectations</span></div>
         <div class="field full">
           <label for="jobDescription">Job Description *</label>
           <textarea id="jobDescription" maxlength="5000" required placeholder="Describe the responsibilities and requirements..."></textarea>
@@ -335,6 +363,38 @@ const googleProvider = new GoogleAuthProvider();
 
 const $ = id => document.getElementById(id);
 let jobGeoCoordinates = null;
+$("toggleJobForm").addEventListener("click", () => {
+  const form = $("jobForm");
+  const open = form.classList.toggle("is-open");
+  $("toggleJobForm").innerHTML = open
+    ? '<i class="fa-solid fa-xmark"></i> Close Job Form'
+    : '<i class="fa-solid fa-plus"></i> Create Job Posting';
+  if(open) form.scrollIntoView({behavior:"smooth",block:"start"});
+});
+async function fillAddressFromCoordinates(latitude, longitude){
+  const status = $("jobLocationStatus");
+  try{
+    const url = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+    url.searchParams.set("latitude", latitude);
+    url.searchParams.set("longitude", longitude);
+    url.searchParams.set("localityLanguage", "en");
+    const response = await fetch(url.toString());
+    if(!response.ok) throw new Error("Address lookup failed");
+    const data = await response.json();
+    const state = data.principalSubdivision || data.localityInfo?.administrative?.[0]?.name || "";
+    const city = data.city || data.locality || data.localityInfo?.administrative?.[1]?.name || "";
+    const area = data.locality || data.localityInfo?.informative?.[0]?.name || data.subLocality || "";
+    const landmark = data.localityInfo?.informative?.[1]?.name || "";
+    if(state) $("state").value = state;
+    if(city) $("city").value = city;
+    if(area) $("area").value = area;
+    if(landmark && !$("landmark").value) $("landmark").value = landmark;
+    if(data.postcode) $("pincode").value = String(data.postcode).replace(/\\D/g,"").slice(0,6);
+    status.textContent = "Address filled from GPS. Please verify the area and PIN code before posting.";
+  }catch(error){
+    status.textContent = "GPS coordinates saved, but address lookup failed. Please enter the address manually.";
+  }
+}
 $("captureJobLocation").addEventListener("click", () => {
   const status = $("jobLocationStatus");
   const button = $("captureJobLocation");
@@ -343,15 +403,19 @@ $("captureJobLocation").addEventListener("click", () => {
     return;
   }
   button.disabled = true;
-  status.textContent = "Getting workplace coordinates...";
+  status.textContent = "Getting exact workplace coordinates...";
   navigator.geolocation.getCurrentPosition(position => {
     jobGeoCoordinates = {
       latitude: position.coords.latitude,
       longitude: position.coords.longitude
     };
-    button.disabled = false;
-    button.innerHTML = '<i class="fa-solid fa-location-dot"></i> Workplace location captured';
-    status.textContent = "Exact map location saved with this job post.";
+    button.disabled = true;
+    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Fetching address...';
+    status.textContent = "GPS captured. Fetching State, City, Area and PIN code...";
+    fillAddressFromCoordinates(position.coords.latitude, position.coords.longitude).finally(() => {
+      button.disabled = false;
+      button.innerHTML = '<i class="fa-solid fa-check"></i> Location detected · Detect again';
+    });
   }, error => {
     button.disabled = false;
     status.textContent = error.code === 1
@@ -379,8 +443,9 @@ const EDITABLE_FIELDS = [
   {key:"Job Type", id:"jobType", label:"Job Type", max:80},
   {key:"State", id:"state", label:"State", max:100},
   {key:"City", id:"city", label:"City", max:100},
-  {key:"Area", id:"area", label:"Area", max:150},
+  {key:"Area", id:"area", label:"Area / Locality", max:150},
   {key:"Landmark", id:"landmark", label:"Landmark", max:150},
+  {key:"PIN Code", id:"pincode", label:"PIN Code", max:6},
   {key:"Work Type", id:"workType", label:"Work Type", max:80},
   {key:"Working Mode", id:"workingMode", label:"Working Mode", max:80},
   {key:"Working Shifts", id:"workingShifts", label:"Working Shifts", max:100},
@@ -459,6 +524,7 @@ function jobCard(job){
     ["Job Type",job["Job Type"]],
     ["Location",[job.Area,job.City,job.State].filter(Boolean).join(", ")],
     ["Landmark",job.Landmark],
+    ["PIN Code",job["PIN Code"] || job.Pincode || job.pincode],
     ["Work Type",job["Work Type"]],
     ["Working Mode",job["Working Mode"]],
     ["Working Shifts",job["Working Shifts"]],
@@ -849,6 +915,7 @@ $("jobForm").addEventListener("submit", async event => {
     "City": value("city"),
     "Area": value("area"),
     "Landmark": value("landmark"),
+    "PIN Code": value("pincode"),
     ...(jobGeoCoordinates ? {
       latitude: jobGeoCoordinates.latitude,
       longitude: jobGeoCoordinates.longitude
@@ -883,6 +950,8 @@ $("jobForm").addEventListener("submit", async event => {
 
     await addDoc(collection(db, "jobs"), jobData);
     $("jobForm").reset();
+    $("jobForm").classList.remove("is-open");
+    $("toggleJobForm").innerHTML = '<i class="fa-solid fa-plus"></i> Create Job Posting';
     jobGeoCoordinates = null;
     $("captureJobLocation").innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use this device\'s location for job address';
     $("jobLocationStatus").textContent = "Optional: capture the workplace location so candidates can see the distance.";

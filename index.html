@@ -267,14 +267,19 @@ locationBtn.addEventListener("click", () => {
       })
       .then(data => {
         const a = data.address || {};
-        const place = a.suburb || a.neighbourhood || a.village || a.town ||
-          a.city_district || a.city || a.county || "";
+        const place = a.neighbourhood || a.suburb || a.village || a.hamlet ||
+          a.town || a.city_district || a.city || a.county || "";
+        const district = a.state_district || "";
         const state = a.state || "";
-        const readable = [place, state].filter(Boolean).join(", ") || data.name || data.display_name || "";
-        locationInput.value = readable || position.coords.latitude.toFixed(5) + ", " + position.coords.longitude.toFixed(5);
+        const readable = [place, district, state].filter(Boolean).join(", ") ||
+          data.name || data.display_name || "";
+        // Never expose raw GPS coordinates in the human-readable location field.
+        locationInput.value = readable || "Current location";
       })
       .catch(() => {
-        locationInput.value = position.coords.latitude.toFixed(5) + ", " + position.coords.longitude.toFixed(5);
+        // Keep GPS coordinates internally for radius search, but show a friendly label.
+        locationInput.value = "Current location";
+        locationStatus.textContent = "GPS detected. Place name could not be loaded; nearby job search is still active.";
       });
   }, error => {
     locationBtn.disabled = false;

@@ -248,6 +248,8 @@ locationBtn.addEventListener("click", () => {
   locationBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Detecting location...';
   locationStatus.textContent = "Please allow location access when your browser asks.";
   navigator.geolocation.getCurrentPosition(position => {
+    // Use the fresh, high-accuracy device coordinates for distance calculations.
+    // The reverse-geocoded place name below is only a nearby area reference.
     userLocation = {lat:position.coords.latitude, lng:position.coords.longitude};
     locationEnabled = true;
     locationMode = "radius";
@@ -335,8 +337,15 @@ locationBtn.addEventListener("click", () => {
       if (chosen) {
         const parts = unique([chosen.place, chosen.district, chosen.state]);
         const readable = parts.join(", ");
-        locationInput.value = readable;
-        locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of " + readable + ".";
+        // Reverse geocoders return a mapped area reference, not necessarily the
+        // user's exact street/locality. Label it as approximate to avoid confusion.
+        const areaReference = "Near " + readable;
+        locationInput.value = areaReference;
+        const accuracy = Number(position.coords.accuracy);
+        const accuracyNote = Number.isFinite(accuracy) && accuracy > 0
+          ? " GPS accuracy reported by device: about " + Math.round(accuracy) + " m."
+          : "";
+        locationStatus.textContent = "Nearby jobs are measured from your exact GPS coordinates, not from this area name. Area reference: " + areaReference + "." + accuracyNote;
       } else {
         locationInput.value = "Place name unavailable";
         locationStatus.textContent = "GPS detected and nearby search is active, but neither map service returned a locality. You can still search nearby jobs.";
@@ -347,7 +356,7 @@ locationBtn.addEventListener("click", () => {
     locationBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use My Current Location';
     const reasons = {1:"Location permission was denied. Allow it in browser settings.",2:"Your location could not be determined. Try again outdoors.",3:"Location request timed out. Please try again."};
     locationStatus.textContent = reasons[error.code] || "Could not get your location. You can still search normally.";
-  }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
+  }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
 });
 radiusSelect.addEventListener("change", () => {
   if (locationEnabled) {

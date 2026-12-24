@@ -26,6 +26,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 .searchPanel input:focus{border-color:#0284c7;box-shadow:0 0 0 3px #0284c71a}
 .locationRow{display:flex;gap:9px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .locationHint{font-size:11px;color:#64748b;margin:6px 2px 0;line-height:1.4}
+.autocomplete-wrap{position:relative;width:100%}.locationSuggestions{display:none;position:absolute;top:100%;left:0;right:0;z-index:60;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 22px #0f172a20;max-height:240px;overflow-y:auto}.locationSuggestions.open{display:block}.locationSuggestion{display:block;width:100%;padding:11px 13px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;text-align:left;color:#0f172a;cursor:pointer}.locationSuggestion small{display:block;color:#64748b;margin-top:3px;font-size:11px}
 .locationBtn{flex:1;min-width:190px;padding:12px;border:0;border-radius:9px;background:#e0f2fe;color:#075985;font-weight:bold;text-align:center;cursor:pointer}
 .locationBtn:disabled{opacity:.65;cursor:wait}
 .radiusSelect{padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#334155}
@@ -85,7 +86,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 
 <section class="searchPanel" id="searchPanel" aria-label="Job search">
   <input id="searchInput" type="search" placeholder="Job name, skill or keyword..." aria-label="Job name, skill or keyword">
-  <input id="locationInput" type="search" placeholder="Any location · Enter city, area or PIN code" aria-label="Search job location (leave blank for any location)" style="margin-top:9px">
+  <div class="autocomplete-wrap" style="margin-top:9px"><input id="locationInput" type="search" placeholder="Any location · Enter city, area or PIN code" aria-label="Search job location (leave blank for any location)"><div id="locationSuggestions" class="locationSuggestions" role="listbox"></div></div>
   <div class="locationRow">
     <button class="locationBtn" id="locationBtn"><i class="fa-solid fa-location-crosshairs"></i> Use My Current Location</button>
     <select class="radiusSelect" id="radiusSelect" aria-label="Search radius">
@@ -156,7 +157,7 @@ const locationBtn = document.getElementById("locationBtn");
 const locationStatus = document.getElementById("locationStatus");
 const radiusSelect = document.getElementById("radiusSelect");
 let userLocation = null;
-let locationEnabled = false;
+let locationEnabled = false;\nlet suggestionTimer = null;\nlet suggestionRequest = 0;
 const filterType = document.getElementById("filterType");
 const filterState = document.getElementById("filterState");
 const filterCity = document.getElementById("filterCity");
@@ -366,13 +367,48 @@ radiusSelect.addEventListener("change", () => {
 });
 
 searchInput.addEventListener("input", renderJobs);
-locationInput.addEventListener("input", () => {
-  locationMode = locationInput.value.trim() ? "text" : "anywhere";
-  locationStatus.textContent = locationMode === "text"
-    ? "Searching job listings for this city, area or PIN code."
-    : "Any location selected. Showing jobs from all available locations.";
-  renderJobs();
+const locationSuggestions = document.getElementById("locationSuggestions");
+function closeLocationSuggestions(){ locationSuggestions.classList.remove("open"); locationSuggestions.innerHTML=""; }
+async function fetchPlaceSuggestions(query){
+  const requestId=++suggestionRequest;
+  try{
+    const url="https://photon.komoot.io/api/?q="+encodeURIComponent(query)+"&limit=7&lang=en";
+    const response=await fetch(url);
+    if(!response.ok) throw new Error("Suggestion lookup failed");
+    const data=await response.json();
+    if(requestId!==suggestionRequest) return;
+    locationSuggestions.innerHTML="";
+    (data.features||[]).forEach(feature=>{
+      const p=feature.properties||{}, coords=feature.geometry&&feature.geometry.coordinates;
+      if(!coords||coords.length<2) return;
+      const name=[p.name,p.district,p.city,p.state,p.country].filter(Boolean).filter((v,i,x)=>x.indexOf(v)===i);
+      const primary=p.name||p.city||p.district||"Location";
+      const detail=name.slice(1).join(", ");
+      const button=document.createElement("button");
+      button.type="button"; button.className="locationSuggestion";
+      button.innerHTML="<strong>"+esc(primary)+"</strong>"+(detail?"<small>"+esc(detail)+"</small>":"");
+      button.addEventListener("click",()=>{
+        locationInput.value=name.join(", ");
+        userLocation={lat:Number(coords[1]),lng:Number(coords[0])};
+        locationEnabled=true; locationMode="radius";
+        locationBtn.innerHTML='<i class="fa-solid fa-location-dot"></i> Selected Location';
+        locationStatus.textContent="Showing jobs within "+radiusSelect.value+" km of "+(p.name||p.city||"selected location")+".";
+        closeLocationSuggestions(); renderJobs();
+      });
+      locationSuggestions.appendChild(button);
+    });
+    locationSuggestions.classList.toggle("open",locationSuggestions.children.length>0);
+  }catch(error){closeLocationSuggestions();}
+}
+locationInput.addEventListener("input",()=>{
+  locationEnabled=false; userLocation=null;
+  locationMode=locationInput.value.trim()?"text":"anywhere";
+  locationStatus.textContent=locationMode==="text"?"Searching job listings for this location. Choose a suggestion to calculate distance.":"Any location selected. Showing jobs from all available locations.";
+  renderJobs(); clearTimeout(suggestionTimer);
+  if(locationInput.value.trim().length>=2) suggestionTimer=setTimeout(()=>fetchPlaceSuggestions(locationInput.value.trim()),300);
+  else closeLocationSuggestions();
 });
+document.addEventListener("click",event=>{if(!event.target.closest(".autocomplete-wrap"))closeLocationSuggestions();});
 [filterType, filterState, filterCity].forEach(select => select.addEventListener("change", renderJobs));
 
 document.getElementById("resetBtn").addEventListener("click", () => {

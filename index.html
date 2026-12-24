@@ -20,6 +20,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 .search{display:flex;align-items:center;gap:6px;min-width:0}
 .search input{display:none;width:155px;max-width:45vw;border:0;border-radius:20px;padding:10px;outline:none;background:white;color:#0f172a}
 .search.open input{display:block}
+.accountArea{display:flex;align-items:center;gap:7px;min-width:0}.accountBtn{border:0;border-radius:8px;padding:9px 11px;background:#fff;color:#0f172a;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}.accountUser{max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e8f0;font-size:11px}.logoutBtn{border:1px solid #64748b;border-radius:8px;padding:7px 9px;background:transparent;color:#fff;font-size:11px;cursor:pointer}.accountBtn:disabled,.logoutBtn:disabled{opacity:.6;cursor:wait}
 .searchPanel{display:none;padding:14px 12px;background:#fff;border-bottom:1px solid #e2e8f0;box-shadow:0 5px 14px #0f172a0a}
 .searchPanel.open{display:block}
 .searchPanel input{width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;outline:none}
@@ -82,6 +83,11 @@ button,a{-webkit-tap-highlight-color:transparent}
   <div class="search" id="searchBox">
     <button id="searchBtn" aria-label="Open job search"><i class="fa-solid fa-magnifying-glass"></i></button>
   </div>
+  <div class="accountArea">
+    <span class="accountUser" id="accountUser" hidden></span>
+    <button class="accountBtn" id="googleLoginBtn"><i class="fa-brands fa-google"></i> Login</button>
+    <button class="logoutBtn" id="logoutBtn" hidden>Logout</button>
+  </div>
 </header>
 
 <section class="searchPanel" id="searchPanel" aria-label="Job search">
@@ -130,6 +136,9 @@ button,a{-webkit-tap-highlight-color:transparent}
 <script type="module">
 import { initializeApp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import {
   getFirestore, collection, getDocs, query, where
@@ -144,6 +153,9 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({prompt:"select_account"});
 
 const jobsBox = document.getElementById("jobs");
 const message = document.getElementById("message");
@@ -165,6 +177,9 @@ const filterState = document.getElementById("filterState");
 const filterCity = document.getElementById("filterCity");
 const sidebar = document.getElementById("sidebar");
 const overlay = document.getElementById("overlay");
+const googleLoginBtn = document.getElementById("googleLoginBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const accountUser = document.getElementById("accountUser");
 
 let allJobs = [];
 let savedIds = readSaved();
@@ -689,6 +704,48 @@ async function loadJobs() {
     document.getElementById("retryBtn").addEventListener("click",loadJobs);
   }
 }
+
+googleLoginBtn.addEventListener("click", async () => {
+  googleLoginBtn.disabled = true;
+  googleLoginBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Signing in...';
+  try {
+    await signInWithPopup(auth, googleProvider);
+  } catch (error) {
+    console.error("Google sign-in error:", error);
+    const messages = {
+      "auth/popup-closed-by-user":"Sign-in window was closed. Please try again.",
+      "auth/unauthorized-domain":"This website domain is not authorized in Firebase Authentication settings.",
+      "auth/popup-blocked":"Your browser blocked the Google sign-in popup. Allow popups and try again."
+    };
+    alert(messages[error.code] || ("Google sign-in failed: " + (error.message || error.code)));
+  } finally {
+    googleLoginBtn.disabled = false;
+    if (!auth.currentUser) googleLoginBtn.innerHTML = '<i class="fa-brands fa-google"></i> Login';
+  }
+});
+
+logoutBtn.addEventListener("click", async () => {
+  logoutBtn.disabled = true;
+  try { await signOut(auth); }
+  catch (error) { alert("Logout failed: " + error.message); }
+  finally { logoutBtn.disabled = false; }
+});
+
+onAuthStateChanged(auth, user => {
+  if (user) {
+    googleLoginBtn.hidden = true;
+    logoutBtn.hidden = false;
+    accountUser.hidden = false;
+    accountUser.textContent = user.displayName || user.email || "Signed in";
+    accountUser.title = user.email || "";
+  } else {
+    googleLoginBtn.hidden = false;
+    googleLoginBtn.innerHTML = '<i class="fa-brands fa-google"></i> Login';
+    logoutBtn.hidden = true;
+    accountUser.hidden = true;
+    accountUser.textContent = "";
+  }
+});
 
 updateSavedCount();
 loadJobs();

@@ -389,7 +389,7 @@ async function fillAddressFromCoordinates(latitude, longitude){
     if(city) $("city").value = city;
     if(area) $("area").value = area;
     if(landmark && !$("landmark").value) $("landmark").value = landmark;
-    if(data.postcode) $("pincode").value = String(data.postcode).replace(/\\D/g,"").slice(0,6);
+    if(data.postcode) $("pincode").value = String(data.postcode).replace(/\D/g,"").slice(0,6);
     status.textContent = "Address filled from GPS. Please verify the area and PIN code before posting.";
   }catch(error){
     status.textContent = "GPS coordinates saved, but address lookup failed. Please enter the address manually.";

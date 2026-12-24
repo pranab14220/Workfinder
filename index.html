@@ -20,6 +20,16 @@ button,a{-webkit-tap-highlight-color:transparent}
 .search{display:flex;align-items:center;gap:6px;min-width:0}
 .search input{display:none;width:155px;max-width:45vw;border:0;border-radius:20px;padding:10px;outline:none;background:white;color:#0f172a}
 .search.open input{display:block}
+.searchPanel{display:none;padding:14px 12px;background:#fff;border-bottom:1px solid #e2e8f0;box-shadow:0 5px 14px #0f172a0a}
+.searchPanel.open{display:block}
+.searchPanel input{width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;outline:none}
+.searchPanel input:focus{border-color:#0284c7;box-shadow:0 0 0 3px #0284c71a}
+.locationRow{display:flex;gap:9px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.locationBtn{flex:1;min-width:190px;padding:12px;border:0;border-radius:9px;background:#e0f2fe;color:#075985;font-weight:bold;text-align:center;cursor:pointer}
+.locationBtn:disabled{opacity:.65;cursor:wait}
+.radiusSelect{padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#334155}
+.locationStatus{font-size:12px;color:#64748b;margin:8px 2px 0;line-height:1.4}
+.distanceTag{display:inline-block;margin-top:8px;padding:5px 9px;border-radius:20px;background:#ecfdf5;color:#047857;font-size:12px;font-weight:bold}
 .filters{display:flex;gap:8px;overflow-x:auto;padding:12px;background:white;border-bottom:1px solid #e2e8f0;position:sticky;top:64px;z-index:10}
 .filters select{min-width:115px;max-width:155px;padding:9px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:#334155}
 .filters button{flex-shrink:0;border:0;border-radius:8px;padding:8px 12px;background:#e2e8f0;color:#0f172a}
@@ -68,10 +78,20 @@ button,a{-webkit-tap-highlight-color:transparent}
   <button id="menuBtn" aria-label="Open menu"><i class="fa-solid fa-bars"></i></button>
   <div class="logo">Work Finder</div>
   <div class="search" id="searchBox">
-    <input id="searchInput" type="search" placeholder="Search jobs..." aria-label="Search jobs">
-    <button id="searchBtn" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
+    <button id="searchBtn" aria-label="Open job search"><i class="fa-solid fa-magnifying-glass"></i></button>
   </div>
 </header>
+
+<section class="searchPanel" id="searchPanel" aria-label="Job search">
+  <input id="searchInput" type="search" placeholder="Job name, skill or keyword..." aria-label="Job name, skill or keyword">
+  <div class="locationRow">
+    <button class="locationBtn" id="locationBtn"><i class="fa-solid fa-location-crosshairs"></i> Use My Current Location</button>
+    <select class="radiusSelect" id="radiusSelect" aria-label="Search radius">
+      <option value="5">5 km</option><option value="10">10 km</option><option value="25" selected>25 km</option><option value="50">50 km</option><option value="100">100 km</option>
+    </select>
+  </div>
+  <div class="locationStatus" id="locationStatus">Search by job title, skill or keyword. Allow location to find nearby jobs.</div>
+</section>
 
 <nav class="filters">
   <select id="filterType"><option value="">All Job Types</option></select>
@@ -126,6 +146,12 @@ const message = document.getElementById("message");
 const countBox = document.getElementById("resultCount");
 const pageHeading = document.getElementById("pageHeading");
 const searchInput = document.getElementById("searchInput");
+const searchPanel = document.getElementById("searchPanel");
+const locationBtn = document.getElementById("locationBtn");
+const locationStatus = document.getElementById("locationStatus");
+const radiusSelect = document.getElementById("radiusSelect");
+let userLocation = null;
+let locationEnabled = false;
 const filterType = document.getElementById("filterType");
 const filterState = document.getElementById("filterState");
 const filterCity = document.getElementById("filterCity");
@@ -204,12 +230,35 @@ document.getElementById("closeMenu").addEventListener("click", () => openMenu(fa
 overlay.addEventListener("click", () => openMenu(false));
 
 document.getElementById("searchBtn").addEventListener("click", () => {
-  const box = document.getElementById("searchBox");
-  box.classList.toggle("open");
-  if (box.classList.contains("open")) {
-    searchInput.focus();
-  } else {
-    searchInput.value = "";
+  searchPanel.classList.toggle("open");
+  if (searchPanel.classList.contains("open")) searchInput.focus();
+});
+
+locationBtn.addEventListener("click", () => {
+  if (!("geolocation" in navigator)) {
+    locationStatus.textContent = "This device/browser does not support location. You can still search by keyword and city filters.";
+    return;
+  }
+  locationBtn.disabled = true;
+  locationBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Detecting location...';
+  locationStatus.textContent = "Please allow location access when your browser asks.";
+  navigator.geolocation.getCurrentPosition(position => {
+    userLocation = {lat:position.coords.latitude, lng:position.coords.longitude};
+    locationEnabled = true;
+    locationBtn.disabled = false;
+    locationBtn.innerHTML = '<i class="fa-solid fa-location-dot"></i> Location detected';
+    locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of your current location.";
+    renderJobs();
+  }, error => {
+    locationBtn.disabled = false;
+    locationBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use My Current Location';
+    const reasons = {1:"Location permission was denied. Allow it in browser settings.",2:"Your location could not be determined. Try again outdoors.",3:"Location request timed out. Please try again."};
+    locationStatus.textContent = reasons[error.code] || "Could not get your location. You can still search normally.";
+  }, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
+});
+radiusSelect.addEventListener("change", () => {
+  if (locationEnabled) {
+    locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of your current location.";
     renderJobs();
   }
 });
@@ -238,6 +287,22 @@ document.querySelectorAll(".navBtn[data-page]").forEach(button => {
   });
 });
 
+function jobCoordinates(job) {
+  const nested = job.location && typeof job.location === "object" ? job.location : {};
+  const latRaw = job.latitude ?? job.Latitude ?? job.lat ?? job.Lat ?? job.jobLat ?? job.JobLatitude ?? nested.latitude ?? nested.lat;
+  const lngRaw = job.longitude ?? job.Longitude ?? job.lng ?? job.Lng ?? job.lon ?? job.jobLng ?? job.JobLongitude ?? nested.longitude ?? nested.lng ?? nested.lon;
+  const lat = Number(latRaw), lng = Number(lngRaw);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    ? {lat,lng} : null;
+}
+
+function distanceKm(a, b) {
+  const rad = value => value * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const x = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+}
+
 function matchesFilters(item) {
   const job = item.data;
   const text = [
@@ -260,10 +325,14 @@ function matchesFilters(item) {
 
   const search = normalize(searchInput.value);
 
+  const coords = locationEnabled ? jobCoordinates(job) : null;
+  item.distanceKm = locationEnabled && coords ? distanceKm(userLocation,coords) : null;
+
   return (!search || text.includes(search)) &&
     (!filterType.value || field(job,"Job Type","JobType") === filterType.value) &&
     (!filterState.value || field(job,"State","state") === filterState.value) &&
     (!filterCity.value || field(job,"City","city") === filterCity.value) &&
+    (!locationEnabled || (coords && item.distanceKm <= Number(radiusSelect.value))) &&
     (currentPage !== "saved" || savedIds.includes(item.id));
 }
 
@@ -292,6 +361,7 @@ function jobCard(item) {
   const saved = savedIds.includes(id);
   const expanded = expandedIds.has(id);
   const location = [area,city,state].filter(Boolean).join(", ") || "Not specified";
+  const distanceLabel = Number.isFinite(item.distanceKm) ? '<div class="distanceTag"><i class="fa-solid fa-location-dot"></i> ' + item.distanceKm.toFixed(1) + ' km away</div>' : "";
 
   return `
   <article class="job" id="job-${esc(id)}">
@@ -311,6 +381,7 @@ function jobCard(item) {
     <div class="info"><i class="fa-solid fa-briefcase"></i> <b>Job Type:</b> ${esc(type)}</div>
     <div class="info"><i class="fa-solid fa-location-dot"></i> <b>Location:</b> ${esc(location)}</div>
     <div class="info"><i class="fa-solid fa-map-pin"></i> <b>Landmark:</b> ${esc(landmark || "-")}</div>
+    ${distanceLabel}
 
     <div class="details ${expanded ? "show" : ""}" id="details-${esc(id)}">
       <div class="info"><b>Work Type:</b> ${esc(workType)}</div>
@@ -337,6 +408,7 @@ function locationUrl(id) {
 
 function renderJobs() {
   const visible = allJobs.filter(matchesFilters);
+  if (locationEnabled) visible.sort((a,b) => a.distanceKm - b.distanceKm);
   countBox.textContent = `${visible.length} job${visible.length === 1 ? "" : "s"} found`;
 
   if (!visible.length) {
@@ -344,7 +416,9 @@ function renderJobs() {
     message.style.display = "block";
     message.textContent = currentPage === "saved" && !savedIds.length
       ? "No saved jobs yet. Tap the bookmark icon on a job to save it."
-      : "No jobs found. Try another search or reset the filters.";
+      : locationEnabled
+        ? "No nearby jobs with saved map coordinates were found within " + radiusSelect.value + " km. Try a wider radius or search without location."
+        : "No jobs found. Try another search or reset the filters.";
     return;
   }
 

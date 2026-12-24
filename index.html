@@ -296,29 +296,33 @@ locationBtn.addEventListener("click", () => {
         if (result.source === "osm") {
           const a = d.address || {};
           // Prioritize small mapped neighbourhoods and settlements over town/city.
-          const locality = [
-            a.neighbourhood, a.residential, a.suburb, a.hamlet, a.village,
-            a.quarter, a.isolated_dwelling, a.city_district, a.town,
-            a.city, a.county
-          ].map(clean).find(Boolean);
+          const localityFields = [
+            ["neighbourhood",120], ["residential",118], ["suburb",115],
+            ["hamlet",112], ["village",110], ["isolated_dwelling",108],
+            ["quarter",105], ["city_district",95], ["town",80],
+            ["city",70], ["county",60]
+          ];
+          const selected = localityFields.find(([field]) => clean(a[field]));
+          const locality = selected ? clean(a[selected[0]]) : "";
           const district = clean(a.state_district);
           const state = clean(a.state);
-          if (locality) candidates.push({place:locality, district, state, score:100});
+          if (locality) candidates.push({place:locality, district, state, score:selected[1]});
           // A named feature can be useful as a landmark when locality is missing.
           const feature = clean(d.name) || clean(d.namedetails && (d.namedetails.name || d.namedetails["name:en"]));
           if (feature && feature !== locality) {
             candidates.push({place:feature, district, state, score:55, landmark:true});
           }
         } else {
-          const locality = [
-            d.localityName, d.locality, d.subLocality, d.city
-          ].map(clean).find(Boolean);
+          const localityFields = [
+            ["localityName",118], ["subLocality",115], ["locality",90], ["city",70]
+          ];
+          const selected = localityFields.find(([field]) => clean(d[field]));
+          const locality = selected ? clean(d[selected[0]]) : "";
           const district = clean(d.city) && clean(d.city) !== locality
             ? clean(d.city) : clean(d.localityInfo && d.localityInfo.administrative &&
               d.localityInfo.administrative.find(x => x.adminLevel === 6)?.name);
           const state = clean(d.principalSubdivision);
-          if (locality) candidates.push({place:locality, district, state, score:
-            d.localityName || d.subLocality ? 95 : 75});
+          if (locality) candidates.push({place:locality, district, state, score:selected[1]});
         }
       });
 

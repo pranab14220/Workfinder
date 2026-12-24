@@ -257,30 +257,48 @@ locationBtn.addEventListener("click", () => {
     locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of your current location.";
     renderJobs();
 
-    // Convert GPS coordinates into a readable place name for the location field.
-    fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
-      encodeURIComponent(position.coords.latitude) + "&lon=" +
-      encodeURIComponent(position.coords.longitude) + "&zoom=14&addressdetails=1")
-      .then(response => {
-        if (!response.ok) throw new Error("Address lookup failed");
-        return response.json();
-      })
-      .then(data => {
-        const a = data.address || {};
-        const place = a.neighbourhood || a.suburb || a.village || a.hamlet ||
-          a.town || a.city_district || a.city || a.county || "";
-        const district = a.state_district || "";
-        const state = a.state || "";
-        const readable = [place, district, state].filter(Boolean).join(", ") ||
-          data.name || data.display_name || "";
-        // Never expose raw GPS coordinates in the human-readable location field.
-        locationInput.value = readable || "Current location";
-      })
-      .catch(() => {
-        // Keep GPS coordinates internally for radius search, but show a friendly label.
-        locationInput.value = "Current location";
-        locationStatus.textContent = "GPS detected. Place name could not be loaded; nearby job search is still active.";
-      });
+    // Resolve GPS coordinates to a readable locality name. Keep coordinates
+    // only in userLocation for radius filtering; never show them in the input.
+    (async () => {
+      try {
+        const url = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+        url.searchParams.set("latitude", position.coords.latitude);
+        url.searchParams.set("longitude", position.coords.longitude);
+        url.searchParams.set("localityLanguage", "en");
+        const response = await fetch(url.toString());
+        if (!response.ok) throw new Error("Primary geocoder failed");
+        const data = await response.json();
+        const place = data.locality || data.subLocality || data.city || "";
+        const district = data.city && data.city !== place ? data.city : "";
+        const state = data.principalSubdivision || "";
+        const readable = [place, district, state].filter(Boolean).join(", ");
+        if (!readable) throw new Error("No readable locality returned");
+        locationInput.value = readable;
+        locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of " + readable + ".";
+      } catch (primaryError) {
+        try {
+          const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+            encodeURIComponent(position.coords.latitude) + "&lon=" +
+            encodeURIComponent(position.coords.longitude) + "&zoom=16&addressdetails=1";
+          const response = await fetch(url);
+          if (!response.ok) throw new Error("Backup geocoder failed");
+          const data = await response.json();
+          const a = data.address || {};
+          const place = a.neighbourhood || a.suburb || a.village || a.hamlet ||
+            a.town || a.city_district || a.city || a.county || "";
+          const district = a.state_district || "";
+          const state = a.state || "";
+          const readable = [place, district, state].filter(Boolean).join(", ") ||
+            data.name || data.display_name || "";
+          if (!readable) throw new Error("No readable place returned");
+          locationInput.value = readable;
+          locationStatus.textContent = "Showing jobs within " + radiusSelect.value + " km of " + readable + ".";
+        } catch (backupError) {
+          locationInput.value = "Place name unavailable";
+          locationStatus.textContent = "GPS detected and nearby search is active, but the place-name service did not respond. Try again in a moment.";
+        }
+      }
+    })();
   }, error => {
     locationBtn.disabled = false;
     locationBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> Use My Current Location';

@@ -381,16 +381,22 @@ async function fillAddressFromCoordinates(latitude, longitude){
     const response = await fetch(url.toString());
     if(!response.ok) throw new Error("Address lookup failed");
     const data = await response.json();
-    const state = data.principalSubdivision || data.localityInfo?.administrative?.[0]?.name || "";
-    const city = data.city || data.locality || data.localityInfo?.administrative?.[1]?.name || "";
-    const area = data.locality || data.localityInfo?.informative?.[0]?.name || data.subLocality || "";
-    const landmark = data.localityInfo?.informative?.[1]?.name || "";
-    if(state) $("state").value = state;
-    if(city) $("city").value = city;
-    if(area) $("area").value = area;
-    if(landmark && !$("landmark").value) $("landmark").value = landmark;
-    if(data.postcode) $("pincode").value = String(data.postcode).replace(/\D/g,"").slice(0,6);
-    status.textContent = "Address filled from GPS. Please verify the area and PIN code before posting.";
+
+    // Only use dedicated address fields. Never treat timezone or arbitrary
+    // administrative/informative metadata as a landmark or locality.
+    const state = data.principalSubdivision || "";
+    const city = data.city || "";
+    const area = data.locality || data.subLocality || "";
+    const postcode = String(data.postcode || "").replace(/\D/g,"").slice(0,6);
+
+    $("state").value = state;
+    $("city").value = city;
+    $("area").value = area;
+    // Landmark is intentionally left for manual entry: reverse-geocoding
+    // metadata can contain timezone labels such as "Asia/Kolkata".
+    $("landmark").value = "";
+    $("pincode").value = postcode;
+    status.textContent = "GPS address filled. Please verify the area and PIN code; add a nearby landmark manually if needed.";
   }catch(error){
     status.textContent = "GPS coordinates saved, but address lookup failed. Please enter the address manually.";
   }
